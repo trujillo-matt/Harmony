@@ -37,7 +37,7 @@ enum HeavyRotationFetcher {
         return items
     }
 
-    private static func item(from resource: HeavyRotationResponse.Resource) -> HeavyRotationItem? {
+    static func item(from resource: HeavyRotationResponse.Resource) -> HeavyRotationItem? {
         guard let attributes = resource.attributes,
               let title = attributes.name,
               let artistName = attributes.artistName, !artistName.isEmpty
@@ -90,4 +90,31 @@ struct HeavyRotationResponse: Decodable {
     }
 
     var data: [Resource]
+
+    private enum CodingKeys: String, CodingKey {
+        case data
+    }
+
+    /// Resources of an unexpected shape are skipped instead of failing the
+    /// whole page. Shared by the heavy-rotation and recently-played endpoints.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        guard container.contains(.data) else {
+            data = []
+            return
+        }
+        var elements = try container.nestedUnkeyedContainer(forKey: .data)
+        var resources: [Resource] = []
+        while !elements.isAtEnd {
+            if let resource = try? elements.decode(Resource.self) {
+                resources.append(resource)
+            } else {
+                // A failed decode doesn't advance the container; consume the element.
+                _ = try elements.decode(SkippedElement.self)
+            }
+        }
+        data = resources
+    }
+
+    private struct SkippedElement: Decodable {}
 }

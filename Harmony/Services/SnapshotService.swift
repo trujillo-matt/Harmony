@@ -66,10 +66,10 @@ enum SnapshotService {
         progress(.recentlyPlayed, "Up to 50 tracks…")
         var recentlyPlayedCount = 0
         do {
-            let recent = try await withOneRetry { try await RecentlyPlayedFetcher.fetchRecentlyPlayedSongs() }
+            let recent = try await withOneRetry { try await RecentlyPlayedFetcher.fetchRecentlyPlayedTracks() }
             recentlyPlayedCount = recent.count
-            for song in recent {
-                pending.upsert(song: song, fallbackGenres: [], flag: \.inRecentlyPlayed)
+            for item in recent {
+                pending.upsert(item: item, flag: \.inRecentlyPlayed)
             }
         } catch {
             warnings.append("Recently played could not be fetched: \(error.localizedDescription)")
@@ -82,7 +82,7 @@ enum SnapshotService {
             let heavy = try await withOneRetry { try await HeavyRotationFetcher.fetchHeavyRotation() }
             heavyRotationCount = heavy.count
             for item in heavy {
-                pending.upsert(heavyRotationItem: item)
+                pending.upsert(item: item, flag: \.inHeavyRotation)
             }
         } catch {
             warnings.append("Heavy rotation could not be fetched: \(error.localizedDescription)")
@@ -220,20 +220,19 @@ private struct PendingSnapshot {
         merge(track)
     }
 
-    mutating func upsert(heavyRotationItem item: HeavyRotationItem) {
-        merge(
-            PendingTrack(
-                catalogID: item.catalogID,
-                title: item.title,
-                artistName: item.artistName,
-                albumTitle: nil,
-                genreNames: item.genreNames,
-                kind: item.kind,
-                durationSeconds: nil,
-                artworkURL: item.artworkURL,
-                inHeavyRotation: true
-            )
+    mutating func upsert(item: HeavyRotationItem, flag: WritableKeyPath<PendingTrack, Bool>) {
+        var track = PendingTrack(
+            catalogID: item.catalogID,
+            title: item.title,
+            artistName: item.artistName,
+            albumTitle: nil,
+            genreNames: item.genreNames,
+            kind: item.kind,
+            durationSeconds: nil,
+            artworkURL: item.artworkURL
         )
+        track[keyPath: flag] = true
+        merge(track)
     }
 
     func rows() -> [SnapshotTrack] {
